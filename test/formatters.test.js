@@ -5,6 +5,7 @@ import {
   formatBusArrivals,
   haversineMetres,
 } from "../src/tools.js";
+import { shouldUseFallback, runLoop } from "../src/loop.js";
 
 test("formatForecast picks the requested area", () => {
   const payload = {
@@ -54,4 +55,42 @@ test("haversineMetres measures CT Hub 2 to Lavender MRT at under 600 m", () => {
   const lavenderMrt = { latitude: 1.3073, longitude: 103.8631 };
   const distance = haversineMetres(ctHub2, lavenderMrt);
   assert.ok(distance > 400 && distance < 550, `got ${distance}`);
+});
+
+test("the canned reply depends on the Places key, not on the question", () => {
+  assert.equal(shouldUseFallback({ GOOGLE_PLACES_API_KEY: "test-key" }), false);
+  assert.equal(shouldUseFallback({}), true);
+  assert.equal(shouldUseFallback({ GOOGLE_PLACES_API_KEY: "" }), true);
+});
+
+test("a question about food reaches the model instead of the canned reply", async () => {
+  const realFetch = globalThis.fetch;
+  let reachedModel = false;
+  globalThis.fetch = async () => {
+    reachedModel = true;
+    return new Response(
+      JSON.stringify({ choices: [{ message: { content: "Go Berseh, 300m." } }] }),
+      { headers: { "content-type": "application/json" } },
+    );
+  };
+
+  try {
+    // Every one of these is what Uncle is for. None may short-circuit.
+    for (const asked of [
+      "where should I eat lunch?",
+      "any good food nearby?",
+      "I am hungry, which hawker centre?",
+      "recommend a restaurant lah",
+    ]) {
+      reachedModel = false;
+      const reply = await runLoop([], asked, {
+        GOOGLE_PLACES_API_KEY: "test-key",
+        OPENCODE_API_KEY: "test-key",
+      });
+      assert.equal(reachedModel, true, `"${asked}" never reached the model`);
+      assert.notEqual(reply, "Just go Berseh Food Centre lah.", `"${asked}" got the canned reply`);
+    }
+  } finally {
+    globalThis.fetch = realFetch;
+  }
 });
