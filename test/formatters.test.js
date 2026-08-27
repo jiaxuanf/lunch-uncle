@@ -4,6 +4,8 @@ import {
   formatForecast,
   formatBusArrivals,
   haversineMetres,
+  buildPlacesRequest,
+  CT_HUB_2,
 } from "../src/tools.js";
 
 test("formatForecast picks the requested area", () => {
@@ -54,4 +56,15 @@ test("haversineMetres measures CT Hub 2 to Lavender MRT at under 600 m", () => {
   const lavenderMrt = { latitude: 1.3073, longitude: 103.8631 };
   const distance = haversineMetres(ctHub2, lavenderMrt);
   assert.ok(distance > 400 && distance < 550, `got ${distance}`);
+});
+
+test("lunch search is centred on CT Hub 2, not somewhere across the island", () => {
+  const centre = buildPlacesRequest("chicken rice").locationBias.circle.center;
+  assert.deepEqual(centre, CT_HUB_2);
+
+  // The real guard. A centre that drifts to another town still looks like a
+  // plausible pair of numbers, so anchor it to a landmark we know is next door.
+  const lavenderMrt = { latitude: 1.3073, longitude: 103.8631 };
+  const strayed = haversineMetres(centre, lavenderMrt);
+  assert.ok(strayed < 600, `search centre is ${Math.round(strayed)} m from Lavender MRT`);
 });

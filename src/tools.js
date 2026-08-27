@@ -99,18 +99,29 @@ export async function executeTool(name, args, env) {
 // find_lunch_places
 // ---------------------------------------------------------------------------
 
-async function findLunchPlaces({ query, open_now = false }, env) {
-  const centre = { latitude: 1.3236, longitude: 103.9273 };
-
-  const body = {
+/**
+ * Build the Places Text Search body for one query.
+ *
+ * Pure, and exported, so the search centre is covered by a test. It used to be
+ * a literal inside findLunchPlaces, which is how it drifted 7 km east of
+ * CT Hub 2 without anything failing.
+ */
+export function buildPlacesRequest(query, openNow = false) {
+  return {
     textQuery: query,
     includedType: "restaurant",
-    openNow: open_now,
+    openNow,
     pageSize: MAX_PLACES,
     locationBias: {
-      circle: { center: centre, radius: SEARCH_RADIUS_METRES },
+      // Copy, not the shared constant itself: a caller poking at the body
+      // would otherwise move CT_HUB_2 for every later call.
+      circle: { center: { ...CT_HUB_2 }, radius: SEARCH_RADIUS_METRES },
     },
   };
+}
+
+async function findLunchPlaces({ query, open_now = false }, env) {
+  const body = buildPlacesRequest(query, open_now);
 
   const res = await fetch(PLACES_URL, {
     method: "POST",
@@ -128,7 +139,7 @@ async function findLunchPlaces({ query, open_now = false }, env) {
   }
 
   const data = await res.json();
-  return { places: formatPlaces(data.places ?? [], centre) };
+  return { places: formatPlaces(data.places ?? [], CT_HUB_2) };
 }
 
 /**
